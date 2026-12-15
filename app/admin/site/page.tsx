@@ -110,29 +110,12 @@ export default function SitePage() {
         </>}
 
         {aba === 'sobre' && <>
-          <Cartao titulo="Foto principal">
-            <Foto valor={c.sobre.foto} onChange={v => mudar('sobre', { foto: v })} largura={180} />
-            <Campo rotulo="Legenda em cima da foto" valor={c.sobre.legendaFoto} onChange={v => mudar('sobre', { legendaFoto: v })} />
-          </Cartao>
           <Cartao titulo="Texto">
             <Campo rotulo="Linha pequena acima do nome" valor={c.sobre.etiqueta} onChange={v => mudar('sobre', { etiqueta: v })} />
             <Campo rotulo="Nome / título" valor={c.sobre.nome} onChange={v => mudar('sobre', { nome: v })} />
             <Campo rotulo="Texto (deixe uma linha em branco entre os parágrafos)" valor={c.sobre.paragrafos.join('\n\n')}
               onChange={v => mudar('sobre', { paragrafos: v.split(/\n\s*\n/) })} linhas={14} />
             <Campo rotulo="Botão" valor={c.sobre.botao} onChange={v => mudar('sobre', { botao: v })} />
-          </Cartao>
-          <Cartao titulo="Galeria de fotos">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-              {c.sobre.galeria.map((src, i) => (
-                <div key={i}>
-                  <Foto valor={src} onChange={v => mudar('sobre', { galeria: c.sobre.galeria.map((x, j) => j === i ? v : x) })} largura={140}
-                    onRemover={() => mudar('sobre', { galeria: c.sobre.galeria.filter((_, j) => j !== i) })} />
-                </div>
-              ))}
-            </div>
-            <div style={{ marginTop: 10 }}>
-              <EnviarFoto rotulo="+ Adicionar foto à galeria" onEnviada={url => mudar('sobre', { galeria: [...c.sobre.galeria, url] })} />
-            </div>
           </Cartao>
         </>}
 

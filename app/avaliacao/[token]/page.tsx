@@ -107,7 +107,7 @@ export default async function AvaliacaoPublica({ params }: { params: Promise<{ t
   const resultado = await getDados(token)
 
   if (resultado.erro === 'config') {
-    return <Aviso titulo="Ops" texto="Erro de configuração do servidor. Fala com o Matheus." />
+    return <Aviso titulo="Ops" texto="Erro de configuração do servidor. Fale com o MFCT Estúdio." />
   }
   if (resultado.erro === 'nao_encontrado') {
     return <Aviso titulo="Link não encontrado" texto="Esse link não é válido. Confere com o estúdio se copiou certinho." />
@@ -116,7 +116,7 @@ export default async function AvaliacaoPublica({ params }: { params: Promise<{ t
     return (
       <Aviso
         titulo={`Oi, ${resultado.aluno!.nome.split(' ')[0]}!`}
-        texto="Sua evolução fica disponível aqui enquanto seu plano está ativo. Fala com o Matheus pra regularizar e ver seus dados de novo."
+        texto="Sua evolução fica disponível aqui enquanto seu plano está ativo. Fale com o MFCT Estúdio pra regularizar e ver seus dados de novo."
       />
     )
   }
@@ -127,7 +127,7 @@ export default async function AvaliacaoPublica({ params }: { params: Promise<{ t
     return (
       <Aviso
         titulo={`Oi, ${aluno!.nome.split(' ')[0]}!`}
-        texto="Você ainda não tem nenhuma avaliação registrada. Combina com o Matheus a sua primeira avaliação física!"
+        texto="Você ainda não tem nenhuma avaliação registrada. Combine com o MFCT Estúdio a sua primeira avaliação física!"
       />
     )
   }
@@ -252,7 +252,7 @@ function PlanoNutricionalCard({ ultima }: { ultima: Avaliacao }) {
         <NutrienteBox label="Gordura" valor={`${Math.round(plano.gorduraG)} g`} cor="#9aa3a8" />
       </div>
       <p style={{ fontSize: 10, color: '#5e676c', marginTop: 12 }}>
-        Calculado a partir da sua última avaliação. Fala com o Matheus se quiser ajustar o objetivo ou o nível de atividade considerado.
+        Calculado a partir da sua última avaliação. Fale com o MFCT Estúdio se quiser ajustar o objetivo ou o nível de atividade considerado.
       </p>
     </div>
   )

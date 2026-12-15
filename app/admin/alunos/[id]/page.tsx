@@ -4,7 +4,7 @@ import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseAdmin'
 import { Aluno, Plano } from '@/lib/supabase'
-import { waLink } from '@/lib/whatsapp'
+import { waLink, WHATSAPP_NUMBER } from '@/lib/whatsapp'
 import { normalizarTelefone } from '@/lib/phone'
 import { periodoAtualHoje, periodoFuturoHoje } from '@/lib/periodos'
 import { hojeSP } from '@/lib/hoje'
@@ -188,7 +188,7 @@ export default function AlunoPage() {
             />
           </Campo>
           <a
-            href={waLink(msgTexto || `Olá ${aluno.nome.split(' ')[0]}!`).replace(/5521979582450/, (aluno.telefone || '').replace(/\D/g, ''))}
+            href={waLink(msgTexto || `Olá ${aluno.nome.split(' ')[0]}!`).replace(WHATSAPP_NUMBER, (aluno.telefone || '').replace(/\D/g, ''))}
             target="_blank" rel="noopener noreferrer"
             style={{ ...btnStyle, display: 'inline-block', textAlign: 'center', textDecoration: 'none', background: 'var(--whatsapp)', color: '#fff' }}
           >
