@@ -120,8 +120,8 @@ export default async function Home() {
 
       {/* PLANOS */}
       <section id="planos" style={{ maxWidth: 1100, margin: '0 auto', padding: '1rem 1.25rem 3rem' }}>
-        <h2 style={{ fontSize: 32, color: 'var(--text)', marginBottom: 6 }}>{c.planos.titulo}</h2>
-        <p style={{ fontSize: 14, color: 'var(--text2)', marginBottom: 24 }}>
+        <h2 style={{ fontSize: 32, color: 'var(--text)', marginBottom: 6, textAlign: 'center' }}>{c.planos.titulo}</h2>
+        <p style={{ fontSize: 14, color: 'var(--text2)', marginBottom: 24, textAlign: 'center' }}>
           {c.planos.texto}
         </p>
         <PlanCards />

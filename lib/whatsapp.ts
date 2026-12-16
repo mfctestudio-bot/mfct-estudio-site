@@ -1,4 +1,4 @@
-export const WHATSAPP_NUMBER = '5521979582450'
+export const WHATSAPP_NUMBER = '5575982422228'
 
 export function waLink(message: string) {
   const encoded = encodeURIComponent(message)

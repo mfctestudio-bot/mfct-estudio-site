@@ -53,18 +53,18 @@ export default async function PlanCards() {
   const cards = await getPlanos()
   return (
     <div style={{
-      display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14,
+      display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14,
     }}>
       {cards.map(p => (
         <div key={p.id} style={{
           background: 'var(--card)',
           border: `1px solid ${p.destaque ? 'var(--accent2)' : 'var(--border)'}`,
           borderRadius: 6, padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: 12,
-          position: 'relative',
+          position: 'relative', flex: '0 1 260px', textAlign: 'center',
         }}>
           {p.destaque && (
             <span style={{
-              position: 'absolute', top: -10, left: '1.5rem',
+              position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap',
               background: 'var(--accent2)', color: '#fff',
               fontSize: 11, fontWeight: 800, padding: '2px 10px', borderRadius: 3,
               letterSpacing: '0.5px',
