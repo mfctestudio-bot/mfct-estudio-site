@@ -12,7 +12,7 @@ type Agendada = {
   id: string; aluno_id: string | null; nome: string | null; telefone: string; mensagem: string
   enviar_em: string; status: string; erro: string | null; enviado_em: string | null; criado_em: string
 }
-type Filtro = 'pendente' | 'enviada' | 'erro' | 'todas'
+type Filtro = 'pendente' | 'pausada' | 'enviada' | 'erro' | 'todas'
 
 const hojeISO = () => {
   const d = new Date()
@@ -26,6 +26,23 @@ const ETIQUETA: Record<string, { txt: string; cor: string }> = {
   enviada: { txt: 'Enviada', cor: '#3fb950' },
   erro: { txt: 'Não foi', cor: 'var(--danger)' },
   cancelada: { txt: 'Cancelada', cor: 'var(--text3)' },
+  pausada: { txt: 'Pausada', cor: '#4a90d9' },
+}
+
+// Mensagens pausadas (23/12/2026): ficam prontas e paradas até o Matheus apertar
+// "Liberar envio". O disparo do n8n só pega status 'pendente', então pausada nunca sai
+// sozinha. Ao liberar, cada uma ganha um horário novo: uma por vez, de 5 a 8 minutos
+// entre elas, só das 14h às 19h (horário de Brasília). O que não couber no dia continua
+// no dia seguinte às 14h. A ordem é a do horário que elas já tinham.
+const JANELA_INICIO = 14
+const JANELA_FIM = 19
+const BRASILIA_MS = 3 * 60 * 60 * 1000 // UTC-3, sem horário de verão
+function dentroDaJanela(t: number): number {
+  const d = new Date(t - BRASILIA_MS)
+  const h = d.getUTCHours() + d.getUTCMinutes() / 60
+  if (h >= JANELA_INICIO && h < JANELA_FIM) return t
+  const inicioHoje = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), JANELA_INICIO) + BRASILIA_MS
+  return h < JANELA_INICIO ? inicioHoje : inicioHoje + 24 * 60 * 60 * 1000
 }
 
 export default function MensagensAgendadasPage() {
@@ -104,12 +121,40 @@ export default function MensagensAgendadasPage() {
 
   async function cancelar(m: Agendada) {
     if (!confirm(`Cancelar a mensagem pra ${m.nome || m.telefone}?`)) return
-    const { error } = await supabase.from('mensagens_agendadas').update({ status: 'cancelada' }).eq('id', m.id).eq('status', 'pendente')
+    const { error } = await supabase.from('mensagens_agendadas').update({ status: 'cancelada' }).eq('id', m.id).in('status', ['pendente', 'pausada'])
     if (error) { alert('Não consegui cancelar: ' + error.message); return }
     carregar()
   }
 
+  async function liberarEnvio() {
+    const pausadas = lista.filter(m => m.status === 'pausada').sort((a, b) => a.enviar_em.localeCompare(b.enviar_em))
+    if (!pausadas.length) return
+    const horarios: number[] = []
+    let t = dentroDaJanela(Date.now())
+    for (let i = 0; i < pausadas.length; i++) {
+      if (i > 0) t = dentroDaJanela(t + (5 + Math.random() * 3) * 60 * 1000)
+      horarios.push(t)
+    }
+    const primeiro = quando(new Date(horarios[0]).toISOString())
+    const ultimo = quando(new Date(horarios[horarios.length - 1]).toISOString())
+    if (!confirm(`Liberar ${pausadas.length} mensage${pausadas.length > 1 ? 'ns' : 'm'}? Sai uma por vez, das 14h às 19h, a primeira em ${primeiro} e a última em ${ultimo}.`)) return
+    setSalvando(true)
+    let falhas = 0
+    for (let i = 0; i < pausadas.length; i++) {
+      const { error } = await supabase.from('mensagens_agendadas')
+        .update({ status: 'pendente', enviar_em: new Date(horarios[i]).toISOString() })
+        .eq('id', pausadas[i].id).eq('status', 'pausada')
+      if (error) falhas++
+    }
+    setSalvando(false)
+    if (falhas) alert(`${falhas} mensage${falhas > 1 ? 'ns não foram liberadas' : 'm não foi liberada'}. As outras foram.`)
+    mostrar(`✅ Envio liberado: a primeira sai em ${primeiro}`)
+    setFiltro('pendente')
+    carregar()
+  }
+
   const contagem = {
+    pausada: lista.filter(m => m.status === 'pausada').length,
     pendente: lista.filter(m => m.status === 'pendente' || m.status === 'enviando').length,
     enviada: lista.filter(m => m.status === 'enviada').length,
     erro: lista.filter(m => m.status === 'erro').length,
@@ -117,7 +162,7 @@ export default function MensagensAgendadasPage() {
   }
   const visiveis = lista
     .filter(m => filtro === 'todas' ? true : filtro === 'pendente' ? (m.status === 'pendente' || m.status === 'enviando') : m.status === filtro)
-    .sort((a, b) => filtro === 'pendente' ? a.enviar_em.localeCompare(b.enviar_em) : b.enviar_em.localeCompare(a.enviar_em))
+    .sort((a, b) => filtro === 'pendente' || filtro === 'pausada' ? a.enviar_em.localeCompare(b.enviar_em) : b.enviar_em.localeCompare(a.enviar_em))
 
   return (
     <div>
@@ -180,11 +225,21 @@ export default function MensagensAgendadasPage() {
 
         <div>
           <div className="chips">
+            {contagem.pausada > 0 && <button onClick={() => setFiltro('pausada')} className={`chip${filtro === 'pausada' ? ' ativo' : ''}`}>Pausadas ({contagem.pausada})</button>}
             <button onClick={() => setFiltro('pendente')} className={`chip${filtro === 'pendente' ? ' ativo' : ''}`}>Agendadas ({contagem.pendente})</button>
             <button onClick={() => setFiltro('enviada')} className={`chip${filtro === 'enviada' ? ' ativo' : ''}`}>Enviadas ({contagem.enviada})</button>
             <button onClick={() => setFiltro('erro')} className={`chip${filtro === 'erro' ? ' ativo' : ''}`}>Não foram ({contagem.erro})</button>
             <button onClick={() => setFiltro('todas')} className={`chip${filtro === 'todas' ? ' ativo' : ''}`}>Todas ({contagem.todas})</button>
           </div>
+          {contagem.pausada > 0 && (
+            <div className="card bloco" style={{ marginTop: 10 }}>
+              <div className="item-titulo">{contagem.pausada} mensage{contagem.pausada > 1 ? 'ns pausadas' : 'm pausada'}</div>
+              <p className="ajuda">Nada sai enquanto estiver pausada. Ao liberar, sai uma por vez, de 5 a 8 minutos entre cada, só das 14h às 19h.</p>
+              <div className="form-acoes">
+                <button className="btn btn-primary" disabled={salvando} onClick={liberarEnvio}>{salvando ? 'Liberando...' : 'Liberar envio'}</button>
+              </div>
+            </div>
+          )}
           {carregando ? <p className="vazio">Carregando...</p> : !visiveis.length ? (
             <p className="vazio">Nenhuma mensagem aqui.</p>
           ) : (
@@ -203,7 +258,7 @@ export default function MensagensAgendadasPage() {
                     </div>
                     <div className="item-acoes">
                       <span className="etiqueta" style={{ color: e.cor }}>{e.txt}</span>
-                      {m.status === 'pendente' && <button className="btn btn-outline-danger btn-sm" onClick={() => cancelar(m)}>Cancelar</button>}
+                      {(m.status === 'pendente' || m.status === 'pausada') && <button className="btn btn-outline-danger btn-sm" onClick={() => cancelar(m)}>Cancelar</button>}
                     </div>
                   </div>
                 )
