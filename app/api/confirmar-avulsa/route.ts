@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
 
   await supabase.from('mensagens_automaticas').insert({ telefone: phone, origem: 'confirmar-avulsa' })
 
-  await fetch(`${EVO_URL}/message/sendText/Ellen%20Mfct`, {
+  await fetch(`${EVO_URL}/message/sendText/${encodeURIComponent(process.env.EVO_INSTANCE || 'Cyberfit Nutrition')}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: EVO_KEY },
     body: JSON.stringify({ number: phone, text: msg }),

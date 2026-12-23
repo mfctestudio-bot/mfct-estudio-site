@@ -23,12 +23,24 @@ async function disparar() {
   // Reserva as que já passaram do horário (no máximo 1 dia de atraso, pra nunca mandar coisa velha).
   const agora = new Date()
   const limiteAtraso = new Date(agora.getTime() - 24 * 60 * 60 * 1000).toISOString()
-  const { data: reservadas, error } = await supabase
+  // Uma mensagem por chamada (23/12/2026): o Matheus pediu envio um de cada vez, com
+  // minutos de diferença, pra o WhatsApp não bloquear o número. O espaçamento vem do
+  // horário de cada mensagem agendada.
+  const { data: proxima, error: erroBusca } = await supabase
     .from('mensagens_agendadas')
-    .update({ status: 'enviando' })
+    .select('id')
     .eq('status', 'pendente')
     .lte('enviar_em', agora.toISOString())
     .gte('enviar_em', limiteAtraso)
+    .order('enviar_em', { ascending: true })
+    .limit(1)
+  if (erroBusca) return NextResponse.json({ error: erroBusca.message }, { status: 500 })
+  if (!proxima || !proxima.length) return NextResponse.json({ ok: true, enviadas: 0, falhas: 0 })
+  const { data: reservadas, error } = await supabase
+    .from('mensagens_agendadas')
+    .update({ status: 'enviando' })
+    .eq('id', proxima[0].id)
+    .eq('status', 'pendente')
     .select('id, telefone, mensagem, nome')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
@@ -39,7 +51,7 @@ async function disparar() {
     try {
       // Avisa a Elen que essa mensagem do número do estúdio é automática (não pausa o bot).
       await supabase.from('mensagens_automaticas').insert({ telefone: m.telefone, origem: 'mensagem-agendada' })
-      const resp = await fetch(`${EVO_URL}/message/sendText/Ellen%20Mfct`, {
+      const resp = await fetch(`${EVO_URL}/message/sendText/${encodeURIComponent(process.env.EVO_INSTANCE || 'Cyberfit Nutrition')}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: EVO_KEY },
         body: JSON.stringify({ number: m.telefone, text: m.mensagem }),

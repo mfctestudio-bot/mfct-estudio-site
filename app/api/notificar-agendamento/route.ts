@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   let whatsappEnviado = false
   let whatsappErro: string | null = null
   try {
-    const resp = await fetch(`${EVO_URL}/message/sendText/Ellen%20Mfct`, {
+    const resp = await fetch(`${EVO_URL}/message/sendText/${encodeURIComponent(process.env.EVO_INSTANCE || 'Cyberfit Nutrition')}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: EVO_KEY },
       body: JSON.stringify({ number: telefone, text: msg }),

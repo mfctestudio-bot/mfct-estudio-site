@@ -78,11 +78,18 @@ export default function MensagensAgendadasPage() {
     const enviarEm = agora ? new Date() : new Date(`${dia}T${hora}:00`)
     if (isNaN(enviarEm.getTime())) { alert('Dia ou hora inválidos.'); return }
     if (!agora && enviarEm.getTime() < new Date().getTime() - 60 * 1000) { alert('Esse horário já passou. Escolha um horário futuro ou use "Mandar agora".'); return }
-    const linhas = selecionados.map(a => ({
-      aluno_id: a.id, nome: a.nome, telefone: a.telefone as string,
-      mensagem: texto.trim().replace(/\{nome\}/gi, primeiroNome(a.nome)),
-      enviar_em: enviarEm.toISOString(),
-    }))
+    // Um aluno de cada vez (23/12/2026): o Matheus pediu minutos diferentes entre cada
+    // envio pra o WhatsApp não bloquear o número. O primeiro sai no horário escolhido e
+    // cada próximo sai de 5 a 8 minutos (sorteado) depois do anterior.
+    let proximoEnvio = enviarEm.getTime()
+    const linhas = selecionados.map((a, i) => {
+      if (i > 0) proximoEnvio += (5 + Math.random() * 3) * 60 * 1000
+      return {
+        aluno_id: a.id, nome: a.nome, telefone: a.telefone as string,
+        mensagem: texto.trim().replace(/\{nome\}/gi, primeiroNome(a.nome)),
+        enviar_em: new Date(proximoEnvio).toISOString(),
+      }
+    })
     const resumo = agora ? 'nos próximos minutos' : `em ${quando(enviarEm.toISOString())}`
     if (!confirm(`Mandar essa mensagem pra ${linhas.length} aluno${linhas.length > 1 ? 's' : ''} ${resumo}?`)) return
     setSalvando(true)
