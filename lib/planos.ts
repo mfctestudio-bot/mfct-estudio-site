@@ -11,6 +11,9 @@ type AtivarPlanoInput = {
   pagamentoId?: string
   metodoPagamento?: string
   observacao?: string
+  // false = não manda o WhatsApp de confirmação agora (o MCP agenda a mensagem pausada,
+  // pra o Matheus liberar no painel). Padrão: manda, como sempre foi.
+  avisarAluno?: boolean
 }
 
 type AtivarPlanoResult = {
@@ -178,7 +181,7 @@ export async function ativarPlano(input: AtivarPlanoInput): Promise<AtivarPlanoR
   // nenhum aviso -- so descobria que o plano estava ativo se perguntasse pra Elen ou aparecesse
   // pra treinar. Agora avisa automaticamente que o pagamento foi confirmado e ate quando o plano
   // vale. Best-effort (enviarWhatsAppAluno engole erro), nunca pode travar a ativacao do plano.
-  if (aluno.telefone) {
+  if (aluno.telefone && input.avisarAluno !== false) {
     const dataFimFmt = new Date(`${dataFim}T00:00:00`).toLocaleDateString('pt-BR')
     const primeiroNome = aluno.nome ? aluno.nome.split(' ')[0] : ''
     await enviarWhatsAppAluno(
@@ -790,6 +793,8 @@ export type ConfirmarPagamentoPendenteInput = {
   pagamentoId: string
   dataPagamento: string
   metodoPagamento?: string
+  // false = não manda o WhatsApp de confirmação agora (veja AtivarPlanoInput).
+  avisarAluno?: boolean
 }
 
 export type ConfirmarPagamentoPendenteResult = {
@@ -839,7 +844,7 @@ export async function confirmarPagamentoPendente(input: ConfirmarPagamentoPenden
 
   const r = resultado as { pagamento_id: string; periodo_id: string; data_inicio: string; data_fim: string; status_periodo: string }
 
-  if (aluno.telefone) {
+  if (aluno.telefone && input.avisarAluno !== false) {
     const dataFimFmt = new Date(`${r.data_fim}T00:00:00`).toLocaleDateString('pt-BR')
     const primeiroNome = aluno.nome ? aluno.nome.split(' ')[0] : ''
     await enviarWhatsAppAluno(

@@ -3,14 +3,14 @@
 Este arquivo é para qualquer IA (Claude, Codex, Gemini etc.) que tiver acesso a este repositório.
 Ele diz se existe um MCP do estúdio, onde ele está e como usar.
 
-Atualizado em 23/12/2026.
+Atualizado em 29/12/2026.
 
 ## Situação hoje
 
-**Existe o MCP do estúdio, Fase 1, só leitura**, na rota `app/api/mcp/route.ts` deste site.
-Ele só funciona depois que a variável `MCP_TOKEN` é criada na Vercel. Sem ela, a rota responde 401.
+**Existe o MCP do estúdio**, na rota `app/api/mcp/route.ts` deste site, com leitura e escrita.
+Sem uma senha válida a rota responde 401.
 
-Ferramentas da Fase 1 (todas só leitura):
+Ferramentas de leitura (senha `MCP_TOKEN`):
 
 - `listar_alunos`: nome, status, plano e dia de vencimento. Filtros por status e por nome.
 - `ver_aluno`: ficha de um aluno, com períodos do plano, próximos agendamentos e últimos pagamentos.
@@ -19,7 +19,7 @@ Ferramentas da Fase 1 (todas só leitura):
 - `listar_mensagens_agendadas`: mensagens da tabela `mensagens_agendadas` com status e horário, sem telefone.
 
 O MCP não mostra CPF, telefone, e-mail, data de nascimento, dados de saúde (`anamneses`, `avaliacoes`,
-fotos) nem o histórico de conversas da Elen. Não grava, não apaga e não envia WhatsApp.
+fotos) nem o histórico de conversas da Elen. A leitura não grava nada.
 Foi feito sem bibliotecas novas: o protocolo MCP (JSON-RPC por HTTP) está escrito na própria rota.
 
 Além dele, estes acessos existem e uma IA pode usar, se o dono da conta tiver conectado:
@@ -33,48 +33,42 @@ Além dele, estes acessos existem e uma IA pode usar, se o dono da conta tiver c
 
 Esses acessos são genéricos e fortes demais para o dia a dia. Por isso o plano abaixo.
 
-## Plano do MCP do estúdio
+## Escrita (Fases 2 e 3)
 
-Status: **Fase 1 (só leitura) construída. Fase 2 ainda é proposta**, e só será feita com o ok do Matheus.
+Com a senha `MCP_TOKEN_ESCRITA` (outra variável na Vercel), o MCP mostra também as ferramentas de
+escrita, em `lib/mcp/escrita.ts`. Com a senha `MCP_TOKEN` ele continua só de leitura.
 
-### Onde vai rodar
+Leitura extra: `catalogo` (planos, serviços e horários da grade, com os ids).
 
-Uma rota neste mesmo site Next.js, na Vercel: `app/api/mcp/route.ts`, sem dependências novas.
+Escrita:
 
-- É um arquivo novo. Não muda nenhuma rota que já existe, então o painel, a Elen e os crons
-  continuam iguais.
-- Usa o mesmo cliente server-side do Supabase que o painel já usa (service role, só no servidor).
+- **Mensagens:** `agendar_mensagem`, `editar_mensagem`, `pausar_mensagem`, `cancelar_mensagem`.
+  Toda mensagem criada ou editada pelo MCP fica **pausada**. Só sai quando o Matheus clica em
+  "Liberar envio" no painel, uma por vez, com minutos de intervalo.
+- **Alunos:** `cadastrar_aluno` (lead ou experimental), `editar_aluno`, `mudar_status_aluno`
+  (pausado ou cancelado, libera a agenda como o painel), `continuar_plano_pausado`.
+- **Pagamentos:** `lancar_mensalidade` (fica pendente), `confirmar_pagamento`, `renovar_plano`.
+  Usam as mesmas funções do painel (`lib/planos.ts`). O aviso de pagamento confirmado pro aluno
+  não sai na hora: vira mensagem pausada.
+- **Agenda:** `agendar_aula` (mesmas checagens do painel: plano ativo, período e vaga) e
+  `cancelar_aula` (atualiza o Google Agenda; o aviso pro aluno vira mensagem pausada).
+- **Serviços:** `registrar_venda_servico`.
 
-### Como autentica
+Tudo que o MCP muda aparece no sininho de notificações do painel, começando com "MCP:".
 
-- Um token próprio do MCP, guardado só na variável de ambiente `MCP_TOKEN` da Vercel.
-  Nunca no código, no chat ou neste repositório (o repositório é público).
-- Sem o token certo, a rota responde 401 e não mostra nada.
-- O token é diferente da senha do painel admin, então dá pra trocar um sem mexer no outro.
-- Na Fase 2, toda chamada de ferramenta que altera algo vai ficar registrada com data e qual ferramenta foi usada.
+Fica de fora de propósito, só no painel com o Matheus:
 
-### Ferramentas
-
-Fase 1, só leitura: as cinco ferramentas listadas acima (pronta).
-
-Fase 2, escrita com trava:
-
-- `criar_mensagem_agendada`: cria sempre com status `pausada`. Só sai quando o Matheus aprovar no
-  painel (Mensagens agendadas). Respeita a regra de um envio por vez, com minutos de diferença.
-- `pausar_mensagem` e `cancelar_mensagem`: só para mensagens `pendente` ou `pausada`.
-
-Fica de fora de propósito:
-
-- Apagar qualquer coisa (aluno, pagamento, agendamento, mensagem).
-- Enviar WhatsApp direto. O envio continua só pelo fluxo que já existe (`/api/disparar-mensagens`).
+- Apagar qualquer coisa e estornar pagamento.
+- Enviar WhatsApp direto.
+- Mudar valor de plano, chave Pix ou link de cartão.
 - Dados de saúde (`anamneses`, `avaliacoes`, fotos) e o histórico de conversas da Elen.
-- Mudar valores, planos ou pagamentos.
+- Senhas, chaves e tokens.
 
-### Para ligar a Fase 1
+### Para ligar a escrita
 
-1. O Matheus cria a variável `MCP_TOKEN` na Vercel (Production), com um valor longo e aleatório.
+1. O Matheus cria a variável `MCP_TOKEN_ESCRITA` na Vercel (Production), com um valor longo e aleatório, diferente do `MCP_TOKEN`.
 2. O Matheus faz o merge do PR.
-3. Teste: conectar no Claude Code e chamar `listar_alunos`.
+3. No Claude Code, troca a senha do MCP pela de escrita (comando abaixo, com a senha nova).
 
 ## Como uma IA usa
 

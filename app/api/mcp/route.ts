@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import { timingSafeEqual } from 'crypto'
+import { FERRAMENTAS_ESCRITA } from '@/lib/mcp/escrita'
 
-// MCP do MFCT Estúdio — Fase 1, SÓ LEITURA (veja docs/MCP.md).
+// MCP do MFCT Estúdio (veja docs/MCP.md).
 // Protocolo MCP (JSON-RPC 2.0, transporte HTTP "streamable", sem sessão), sem dependências novas.
-// Regras: nada de escrita, nada de apagar, nada de WhatsApp, nada de dados de saúde
-// (anamneses, avaliações, fotos) nem do histórico de conversas da Elen.
-// Sem MCP_TOKEN configurado na Vercel a rota não responde nada (fica desligada).
+// Duas senhas na Vercel:
+//   MCP_TOKEN          -> só as ferramentas de leitura
+//   MCP_TOKEN_ESCRITA  -> leitura + escrita (lib/mcp/escrita.ts)
+// Nunca: apagar, estornar, enviar WhatsApp direto, dados de saúde (anamneses, avaliações,
+// fotos), histórico de conversas da Elen, senhas ou chaves.
+// Sem nenhuma das senhas configurada a rota não responde nada (fica desligada).
 
 export const dynamic = 'force-dynamic'
 
@@ -14,14 +18,21 @@ const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 const VERSOES = ['2025-06-18', '2025-03-26', '2024-11-05']
 
-function autorizado(req: NextRequest): boolean {
-  const esperado = process.env.MCP_TOKEN
-  if (!esperado) return false
-  const header = req.headers.get('authorization') || ''
-  const recebido = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+function igual(recebido: string, esperado: string | undefined): boolean {
+  if (!esperado || !recebido) return false
   const a = Buffer.from(recebido)
   const b = Buffer.from(esperado)
   return a.length === b.length && timingSafeEqual(a, b)
+}
+
+type Acesso = 'nenhum' | 'leitura' | 'escrita'
+
+function acesso(req: NextRequest): Acesso {
+  const header = req.headers.get('authorization') || ''
+  const recebido = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+  if (igual(recebido, process.env.MCP_TOKEN_ESCRITA)) return 'escrita'
+  if (igual(recebido, process.env.MCP_TOKEN)) return 'leitura'
+  return 'nenhum'
 }
 
 function db(): SupabaseClient {
@@ -59,7 +70,7 @@ type Ferramenta = {
   run: (a: Args) => Promise<unknown>
 }
 
-const FERRAMENTAS: Ferramenta[] = [
+const FERRAMENTAS_LEITURA: Ferramenta[] = [
   {
     name: 'listar_alunos',
     description:
@@ -105,9 +116,9 @@ const FERRAMENTAS: Ferramenta[] = [
       const aluno = achados[0]
       const hoje = hojeRio()
       const [periodos, agendamentos, pagamentos] = await Promise.all([
-        c.from('planos_periodos').select('data_inicio, data_fim, status').eq('aluno_id', aluno.id).order('data_inicio', { ascending: false }).limit(6),
-        c.from('agendamentos').select('data, status, tipo, horarios(horario, dia_semana)').eq('aluno_id', aluno.id).gte('data', hoje).order('data').limit(15),
-        c.from('pagamentos').select('valor, status, data_vencimento, data_pagamento, metodo_pagamento, desconto').eq('aluno_id', aluno.id).order('data_vencimento', { ascending: false }).limit(10),
+        c.from('planos_periodos').select('id, data_inicio, data_fim, status').eq('aluno_id', aluno.id).order('data_inicio', { ascending: false }).limit(6),
+        c.from('agendamentos').select('id, data, status, tipo, horarios(horario, dia_semana)').eq('aluno_id', aluno.id).gte('data', hoje).order('data').limit(15),
+        c.from('pagamentos').select('id, valor, status, data_vencimento, data_pagamento, metodo_pagamento, desconto').eq('aluno_id', aluno.id).order('data_vencimento', { ascending: false }).limit(10),
       ])
       for (const r of [periodos, agendamentos, pagamentos]) if (r.error) throw new Error(r.error.message)
       return { encontrado: true, aluno, periodos: periodos.data, proximos_agendamentos: agendamentos.data, ultimos_pagamentos: pagamentos.data }
@@ -124,11 +135,13 @@ const FERRAMENTAS: Ferramenta[] = [
       const dia = data(a.data, hojeRio())
       const { data: linhas, error } = await db()
         .from('agendamentos')
-        .select('status, tipo, alunos(nome), horarios(horario)')
+        .select('id, status, tipo, aluno_id, alunos(nome), horarios(horario)')
         .eq('data', dia)
         .limit(300)
       if (error) throw new Error(error.message)
       const lista = (linhas || []).map((l: Record<string, unknown>) => ({
+        agendamento_id: l.id,
+        aluno_id: l.aluno_id,
         horario: (l.horarios as { horario?: string } | null)?.horario ?? null,
         aluno: (l.alunos as { nome?: string } | null)?.nome ?? null,
         status: l.status,
@@ -156,7 +169,7 @@ const FERRAMENTAS: Ferramenta[] = [
       const ate = data(a.ate, somarDias(hoje, 14))
       let q = db()
         .from('pagamentos')
-        .select('valor, status, data_vencimento, data_pagamento, alunos(nome, status_plano)')
+        .select('id, valor, status, data_vencimento, data_pagamento, aluno_id, alunos(nome, status_plano)')
         .gte('data_vencimento', de)
         .lte('data_vencimento', ate)
         .order('data_vencimento')
@@ -190,6 +203,21 @@ const FERRAMENTAS: Ferramenta[] = [
       return { total: linhas?.length || 0, mensagens: linhas }
     },
   },
+  {
+    name: 'catalogo',
+    description: 'Planos (id, nome, vezes por semana, valor), serviços avulsos e horários da grade (id, dia da semana 0=domingo, hora, vagas). Use os ids nas ferramentas de escrita. Só leitura.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const c = db()
+      const [planos, servicos, horarios] = await Promise.all([
+        c.from('planos').select('id, nome, vezes_semana, valor, ativo').order('nome'),
+        c.from('servicos').select('id, nome, valor, ativo').order('nome'),
+        c.from('horarios').select('id, dia_semana, horario, capacidade, ativo, tipos_agenda(nome)').order('dia_semana').order('horario'),
+      ])
+      for (const r of [planos, servicos, horarios]) if (r.error) throw new Error(r.error.message)
+      return { planos: planos.data, servicos: servicos.data, horarios: horarios.data }
+    },
+  },
 ]
 
 type Pedido = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> }
@@ -201,7 +229,8 @@ function falha(id: Pedido['id'], code: number, message: string) {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }
 }
 
-async function tratar(p: Pedido) {
+async function tratar(p: Pedido, nivel: Acesso) {
+  const FERRAMENTAS = nivel === 'escrita' ? [...FERRAMENTAS_LEITURA, ...FERRAMENTAS_ESCRITA] : FERRAMENTAS_LEITURA
   const temId = p && Object.prototype.hasOwnProperty.call(p, 'id')
   if (!p || typeof p.method !== 'string') return falha(p?.id, -32600, 'pedido inválido')
   if (!temId) return null // notificação (ex.: notifications/initialized): não responde
@@ -212,9 +241,11 @@ async function tratar(p: Pedido) {
       return ok(p.id, {
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'mfct-estudio', version: '1.0.0' },
+        serverInfo: { name: 'mfct-estudio', version: '2.0.0' },
         instructions:
-          'MCP do MFCT Estúdio, só leitura. Dados de alunos são pessoais: use só para o trabalho do estúdio e não copie para fora.',
+          nivel === 'escrita'
+            ? 'MCP do MFCT Estúdio com escrita. Nada é apagado nem estornado por aqui, e nenhuma mensagem sai direto: toda mensagem pro aluno fica PAUSADA até o Matheus liberar no painel. Confirme com o Matheus antes de mudar dados de aluno ou pagamento. Dados de alunos são pessoais: não copie para fora.'
+            : 'MCP do MFCT Estúdio, só leitura. Dados de alunos são pessoais: use só para o trabalho do estúdio e não copie para fora.',
       })
     }
     case 'ping':
@@ -238,7 +269,8 @@ async function tratar(p: Pedido) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!autorizado(req)) return NextResponse.json({ error: 'não autorizado' }, { status: 401 })
+  const nivel = acesso(req)
+  if (nivel === 'nenhum') return NextResponse.json({ error: 'não autorizado' }, { status: 401 })
   if (!SUPA_URL || !SERVICE_KEY) return NextResponse.json({ error: 'Supabase não configurado no servidor' }, { status: 500 })
 
   let corpo: unknown
@@ -249,10 +281,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (Array.isArray(corpo)) {
-    const respostas = (await Promise.all(corpo.map(x => tratar(x as Pedido)))).filter(Boolean)
+    const respostas = (await Promise.all(corpo.map(x => tratar(x as Pedido, nivel)))).filter(Boolean)
     return respostas.length ? NextResponse.json(respostas) : new NextResponse(null, { status: 202 })
   }
-  const resposta = await tratar(corpo as Pedido)
+  const resposta = await tratar(corpo as Pedido, nivel)
   return resposta ? NextResponse.json(resposta) : new NextResponse(null, { status: 202 })
 }
 
