@@ -261,7 +261,7 @@ export default function MensalidadeAlunoPage() {
   }
 
   async function cancelarPlano() {
-    if (!aluno || !confirm('Cancelar o plano deste aluno? Isso encerra a relação — se for algo temporário, use "Pausar" em vez disso.')) return
+    if (!aluno || !confirm('Cancelar o plano deste aluno? Ele perde o acesso aos horários. Quando quiser voltar, é só reativar com um novo pagamento.')) return
     const resp = await fetch('/api/admin-aluno-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alunoId: id, status: 'cancelado' }) })
     const dados = await resp.json().catch(() => null)
     const extra = dados?.agendamentos_futuros_liberados ? ` ${dados.agendamentos_futuros_liberados} aula(s) futura(s) liberada(s) da agenda.` : ''
@@ -269,6 +269,10 @@ export default function MensalidadeAlunoPage() {
     carregar()
   }
 
+  // Pausa encerrada (30/12/2026, decisao do Matheus): "nao tem mais pausa, nao tem reposicao".
+  // Aluno que vai parar tem o plano CANCELADO, e volta pagando de novo. O botao Pausar saiu do
+  // painel e a rota /api/admin-aluno-status nao aceita mais 'pausado'. Esta funcao fica aqui
+  // sem uso, so pra quem for ler o historico entender o que mudou.
   async function pausarPlano() {
     if (!aluno || !confirm('Pausar o plano deste aluno? Ele fica temporariamente suspenso, sem cancelar de vez. As aulas futuras já marcadas serão liberadas da agenda enquanto ele estiver pausado.')) return
     const resp = await fetch('/api/admin-aluno-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alunoId: id, status: 'pausado' }) })
@@ -420,11 +424,6 @@ export default function MensalidadeAlunoPage() {
           {estaVencido && (
             <button onClick={notificarVencimentoHandler} className="btn btn-outline-whatsapp">
               💬 Notificar vencimento
-            </button>
-          )}
-          {aluno.status_plano === 'ativo' && !estaVencido && (
-            <button onClick={pausarPlano} className="btn btn-outline-warning">
-              ⏸️ Pausar
             </button>
           )}
           {aluno.status_plano !== 'cancelado' && (
