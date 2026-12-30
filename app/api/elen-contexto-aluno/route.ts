@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { normalizarTelefone } from '@/lib/phone'
 import { hojeSP } from '@/lib/hoje'
 import { clienteAdmin, numeroDono } from '@/lib/dono'
+import { ofertasFitness } from '@/lib/ofertas'
 
 // Contexto de progresso do aluno pra Elen (30/12/2026, pedido do Matheus).
 // Devolve o que a Elen precisa pra conversar sobre evolução: estilo de conversa que o aluno
@@ -75,12 +76,18 @@ export async function GET(req: NextRequest) {
   const podeOferecer =
     aluno.status_plano === 'ativo' && (!ultimaOferta || Date.now() - ultimaOferta > DIAS_ENTRE_OFERTAS * 86400000)
   if (podeOferecer) {
+    // Primeiro a lista manual (o que o Matheus cadastrou no painel), depois as ofertas de
+    // fitness que estão valendo agora no catálogo do Super Promo. No máximo 3 no total.
     const { data: prods } = await sb
       .from('produtos_oferta')
       .select('nome, descricao, preco, link')
       .eq('ativo', true)
       .limit(3)
     produtos = prods || []
+    if (produtos.length < 3) {
+      const doCatalogo = await ofertasFitness(3 - produtos.length)
+      produtos = produtos.concat(doCatalogo)
+    }
   }
 
   return NextResponse.json({
