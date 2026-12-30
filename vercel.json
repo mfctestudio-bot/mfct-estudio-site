@@ -3,6 +3,10 @@
     {
       "path": "/api/cron-vencimentos",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron-elen-diario",
+      "schedule": "47 11 * * *"
     }
   ]
 }
