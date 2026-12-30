@@ -37,6 +37,9 @@ export default function AlunoPage() {
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const [verificado, setVerificado] = useState(false)
+  const [observacoes, setObservacoes] = useState<{ texto: string; criado_em: string }[]>([])
+  const [novaObs, setNovaObs] = useState('')
+  const [salvandoObs, setSalvandoObs] = useState(false)
   const [msgTexto, setMsgTexto] = useState('')
   const [periodoAtual, setPeriodoAtual] = useState<{ data_inicio: string; data_fim: string; status: string } | null>(null)
   const [periodoFuturo, setPeriodoFuturo] = useState<{ data_inicio: string; data_fim: string; status: string } | null>(null)
@@ -52,6 +55,9 @@ export default function AlunoPage() {
       // Selo "Verificado": aceitou o termo de autorização de mensagens.
       const { data: aceite } = await supabase.from('termos_aceites').select('aceito_em').eq('aluno_id', id).limit(1)
       setVerificado(!!(aceite && aceite.length))
+      // Relatório de progresso: anotações que o Matheus ditou pra Elen ou escreveu aqui.
+      const { data: obs } = await supabase.from('observacoes_alunos').select('texto, criado_em').eq('aluno_id', id).order('criado_em', { ascending: false }).limit(20)
+      setObservacoes(obs || [])
       setPlanos(planosData || [])
       setPeriodoAtual(periodoAtualHoje(periodosData || []) || (periodosData || []).find(p => p.data_fim < hojeSP()) || null)
       setPeriodoFuturo(periodoFuturoHoje(periodosData || []))
@@ -59,6 +65,19 @@ export default function AlunoPage() {
     }
     load()
   }, [id])
+
+  async function salvarObservacao() {
+    const texto = novaObs.trim()
+    if (!texto) return
+    setSalvandoObs(true)
+    const { error } = await supabase.from('observacoes_alunos').insert({ aluno_id: id, texto, origem: 'matheus' })
+    setSalvandoObs(false)
+    if (error) { setToast('Não consegui salvar a anotação'); return }
+    setNovaObs('')
+    const { data: obs } = await supabase.from('observacoes_alunos').select('texto, criado_em').eq('aluno_id', id).order('criado_em', { ascending: false }).limit(20)
+    setObservacoes(obs || [])
+    setToast('Anotação salva')
+  }
 
   function update<K extends keyof Aluno>(field: K, value: Aluno[K]) {
     setAluno(prev => prev ? { ...prev, [field]: value } : prev)
@@ -205,6 +224,41 @@ export default function AlunoPage() {
       <div style={{ marginBottom: 16 }}>
         <button onClick={() => router.push(`/admin/contratos/${id}`)} className="btn btn-ghost btn-sm">📄 Gerar contrato + termo</button>
         <button onClick={() => router.push(`/admin/anamneses/${id}`)} className="btn btn-ghost btn-sm">📋 Anamnese</button>
+      </div>
+
+      <div style={{ marginBottom: 20 }}>
+        <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10 }}>Relatório de progresso</div>
+        <div className="card" style={{ padding: 16 }}>
+          <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 10 }}>
+            O que você conta pra Elen sobre esse aluno fica aqui, com data. Ela usa esse histórico pra puxar conversa sobre evolução.
+          </div>
+          <textarea
+            className="campo"
+            rows={2}
+            placeholder="Ex.: voltou a treinar 3x por semana, reclamou de sono ruim"
+            value={novaObs}
+            onChange={e => setNovaObs(e.target.value)}
+            style={{ resize: 'vertical', marginBottom: 8 }}
+          />
+          <button onClick={salvarObservacao} disabled={salvandoObs || !novaObs.trim()} className="btn btn-ghost btn-sm">
+            {salvandoObs ? 'Salvando...' : 'Anotar'}
+          </button>
+          {observacoes.length > 0 && (
+            <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+              {observacoes.map((o, i) => (
+                <div key={i} style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+                    {new Date(o.criado_em).toLocaleDateString('pt-BR')}
+                  </div>
+                  <div style={{ fontSize: 14, lineHeight: 1.4 }}>{o.texto}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {observacoes.length === 0 && (
+            <div style={{ marginTop: 12, fontSize: 13, color: 'var(--text3)' }}>Nenhuma anotação ainda.</div>
+          )}
+        </div>
       </div>
 
       <div style={{ marginBottom: 20 }}>
