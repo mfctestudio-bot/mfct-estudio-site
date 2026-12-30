@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
   const { data: aluno } = await sb
     .from('alunos')
-    .select('id, nome, status_plano, estilo_conversa, estilo_conversa_em, ultima_oferta_produto_em')
+    .select('id, nome, status_plano, estilo_conversa, estilo_conversa_em, ultima_oferta_produto_em, foto_url, foto_pedida_em')
     .eq('telefone', tel)
     .maybeSingle()
   if (!aluno) return NextResponse.json({ encontrado: false })
@@ -104,6 +104,8 @@ export async function GET(req: NextRequest) {
     objetivo: ultimaAvaliacao?.objetivo || null,
     dias_desde_avaliacao: diasDesdeAvaliacao,
     deve_checar_progresso: deveChecarProgresso,
+    tem_foto: !!(aluno.foto_url && String(aluno.foto_url).trim()),
+    foto_ja_pedida: !!aluno.foto_pedida_em,
     produtos,
     procurados: encontrados,
   })
