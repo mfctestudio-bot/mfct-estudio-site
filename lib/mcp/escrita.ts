@@ -239,11 +239,12 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
     inputSchema: {
       type: 'object',
       required: ['id', 'status'],
-      properties: { id: { type: 'string' }, status: { type: 'string', enum: ['pausado', 'cancelado'] } },
+      properties: { id: { type: 'string' }, status: { type: 'string', enum: ['cancelado'] } },
     },
     run: async (a) => {
       const status = texto(a.status, 'status')
-      if (!['pausado', 'cancelado'].includes(status)) throw new Error('status precisa ser pausado ou cancelado')
+      // Pausa encerrada (30/12/2026): so cancelamento.
+      if (!['cancelado'].includes(status)) throw new Error('status precisa ser cancelado (a pausa foi encerrada)')
       const c = db()
       const al = await aluno(c, texto(a.id, 'id'))
       const { error } = await c.from('alunos').update({ status_plano: status }).eq('id', al.id)

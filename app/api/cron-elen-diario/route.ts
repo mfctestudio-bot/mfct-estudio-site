@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isAdminSession } from '@/lib/api-auth'
 import { hojeSP } from '@/lib/hoje'
 import { clienteAdmin, avisarDono } from '@/lib/dono'
+import { postarAniversarioNoGrupo } from '@/lib/grupo'
 
 // Rotina diária da Elen (30/12/2026, pedido do Matheus). Roda uma vez por dia pelo cron da Vercel.
 // Faz duas coisas, as duas só avisam o Matheus ou deixam mensagem PAUSADA -- nunca manda nada
@@ -13,6 +14,8 @@ import { clienteAdmin, avisarDono } from '@/lib/dono'
 //    "Liberar envio" no painel. Nada sai sem ele liberar.
 // 2) Aniversário de aluno: avisa o Matheus de quem faz aniversário hoje. O "parabéns" pro aluno
 //    continua sendo mandado pela rotina que já existe no n8n (MFCT - Parabéns Aniversariantes).
+//    A Elen também posta no grupo do estúdio: a foto do cadastro, marcando o aluno, com os
+//    parabéns. Quem não tem foto entra só com o nome escrito.
 export const dynamic = 'force-dynamic'
 
 function autorizado(req: NextRequest): boolean {
@@ -36,7 +39,7 @@ export async function GET(req: NextRequest) {
   if (!sb) return NextResponse.json({ error: 'Supabase não configurado' }, { status: 500 })
 
   const hoje = hojeSP()
-  const resultado = { datasAvisadas: [] as string[], mensagensCriadas: 0, aniversariantes: [] as string[] }
+  const resultado = { datasAvisadas: [] as string[], mensagensCriadas: 0, aniversariantes: [] as string[], postadosNoGrupo: [] as string[] }
 
   // ---------- 1) Datas comemorativas: aviso uma semana antes ----------
   const daquiUmaSemana = new Date(hoje + 'T12:00:00')
@@ -104,7 +107,7 @@ export async function GET(req: NextRequest) {
   const [, mesHoje, diaHoje] = hoje.split('-')
   const { data: comNascimento } = await sb
     .from('alunos')
-    .select('id, nome, telefone, data_nascimento, status_plano')
+    .select('id, nome, telefone, data_nascimento, status_plano, foto_url')
     .not('data_nascimento', 'is', null)
   const aniversariantes = (comNascimento || []).filter(a => {
     const p = String(a.data_nascimento).split('-')
@@ -116,11 +119,21 @@ export async function GET(req: NextRequest) {
       .join('\n')
     await avisarDono(
       sb,
-      `🎂 Aniversário hoje:\n${linhas}\n\nA Elen já mandou o parabéns. Se quiser postar no grupo, a foto e o grupo ficam com você por enquanto.`,
+      `🎂 Aniversário hoje:\n${linhas}\n\nA Elen já mandou o parabéns e postou no grupo do estúdio (quem não tem foto no cadastro entra só com o nome).`,
     )
     for (const a of aniversariantes) {
       await sb.from('notificacoes').insert({ tipo: 'aniversario', aluno_id: a.id, aluno_nome: a.nome, mensagem: `Hoje é aniversário de ${a.nome}.` })
       resultado.aniversariantes.push(a.nome)
+      // Posta no grupo do estúdio. Só pra aluno ativo -- quem já saiu não vira post no grupo.
+      if (a.status_plano === 'ativo') {
+        const post = await postarAniversarioNoGrupo(sb, { nome: a.nome, telefone: a.telefone, foto_url: a.foto_url })
+        if (post.ok) {
+          resultado.postadosNoGrupo.push(a.nome)
+        } else {
+          await avisarDono(sb, `Não consegui postar o aniversário de ${a.nome} no grupo: ${post.motivo}. Posta você lá, por favor.`)
+          await sb.from('notificacoes').insert({ tipo: 'aniversario', aluno_id: a.id, aluno_nome: a.nome, mensagem: `Falhou a postagem no grupo do aniversário de ${a.nome}: ${post.motivo}` })
+        }
+      }
     }
   }
 

@@ -5,7 +5,9 @@ import { liberarAgendaDoAluno } from '@/lib/planos'
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://tgpestsfhjrdahtzwodk.supabase.co'
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-const STATUS_PERMITIDOS = ['pausado', 'cancelado']
+// Pausa encerrada (30/12/2026, decisao do Matheus): so 'cancelado'. Aluno que vai parar tem o
+// plano cancelado e volta pagando de novo -- nao existe mais pausa nem reposicao de dias.
+const STATUS_PERMITIDOS = ['cancelado']
 
 export async function POST(req: NextRequest) {
   const authError = requireAdmin(req)

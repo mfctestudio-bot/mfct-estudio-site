@@ -9,6 +9,14 @@ import { clienteAdmin, numeroDono } from '@/lib/dono'
 //   É o relatório de progresso: depois a Elen usa isso pra puxar conversa sobre evolução.
 //   SÓ o número do dono (configuracoes.numero_dono) pode anotar.
 //
+// - "presenca": o aluno confirma que foi treinar ("Elen, acabei de sair do treino"). Fica no
+//   histórico dele, junto com o que ele contar sobre o treino. Só o próprio aluno confirma a
+//   presença dele, pelo próprio telefone. Isso NÃO mexe na agenda nem marca falta de ninguém.
+//
+// - "aguardar_imagem": a Elen acabou de pedir a foto de perfil. Marca o aluno pra que a próxima
+//   imagem dele seja tratada como foto, e não como comprovante. Marca também que ela já pediu --
+//   ela pede UMA vez só, e não insiste depois.
+//
 // - "estilo": o aluno escolhe como quer ser tratado -- 'carinhoso' (padrão) ou 'firme' (durão,
 //   cobrando desculpa e preguiça). Só o próprio aluno muda o dele, pelo próprio telefone.
 //
@@ -16,6 +24,7 @@ import { clienteAdmin, numeroDono } from '@/lib/dono'
 export const dynamic = 'force-dynamic'
 
 const ESTILOS = ['carinhoso', 'firme']
+const DIA_BR = () => new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 
 export async function POST(req: NextRequest) {
   const sb = clienteAdmin()
@@ -69,6 +78,28 @@ export async function POST(req: NextRequest) {
       mensagem: `Anotação no histórico de ${alvo.nome}: ${texto.slice(0, 120)}`,
     })
     return NextResponse.json({ ok: true, aluno: alvo.nome })
+  }
+
+  if (acao === 'aguardar_imagem') {
+    const { data: aluno } = await sb.from('alunos').select('id, nome, foto_pedida_em').eq('telefone', tel).maybeSingle()
+    if (!aluno) return NextResponse.json({ error: 'aluno não encontrado' }, { status: 404 })
+    const agora = new Date().toISOString()
+    const { error } = await sb
+      .from('alunos')
+      .update({ aguardando_imagem: 'foto', aguardando_imagem_em: agora, foto_pedida_em: aluno.foto_pedida_em || agora })
+      .eq('id', aluno.id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
+
+  if (acao === 'presenca') {
+    const { data: aluno } = await sb.from('alunos').select('id, nome').eq('telefone', tel).maybeSingle()
+    if (!aluno) return NextResponse.json({ error: 'aluno não encontrado' }, { status: 404 })
+    const comentario = String(b?.texto || '').trim().slice(0, 500)
+    const texto = `Confirmou que treinou em ${DIA_BR()}${comentario ? `. Disse: ${comentario}` : ''}`
+    const { error } = await sb.from('observacoes_alunos').insert({ aluno_id: aluno.id, texto, origem: 'aluno' })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true, aluno: aluno.nome })
   }
 
   if (acao === 'estilo') {
