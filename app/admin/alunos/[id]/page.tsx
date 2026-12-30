@@ -36,6 +36,7 @@ export default function AlunoPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
+  const [verificado, setVerificado] = useState(false)
   const [msgTexto, setMsgTexto] = useState('')
   const [periodoAtual, setPeriodoAtual] = useState<{ data_inicio: string; data_fim: string; status: string } | null>(null)
   const [periodoFuturo, setPeriodoFuturo] = useState<{ data_inicio: string; data_fim: string; status: string } | null>(null)
@@ -48,6 +49,9 @@ export default function AlunoPage() {
         supabase.from('planos_periodos').select('data_inicio, data_fim, status').eq('aluno_id', id).order('data_fim', { ascending: false }),
       ])
       setAluno(alunoData)
+      // Selo "Verificado": aceitou o termo de autorização de mensagens.
+      const { data: aceite } = await supabase.from('termos_aceites').select('aceito_em').eq('aluno_id', id).limit(1)
+      setVerificado(!!(aceite && aceite.length))
       setPlanos(planosData || [])
       setPeriodoAtual(periodoAtualHoje(periodosData || []) || (periodosData || []).find(p => p.data_fim < hojeSP()) || null)
       setPeriodoFuturo(periodoFuturoHoje(periodosData || []))
@@ -152,6 +156,7 @@ export default function AlunoPage() {
         </div>
         <div>
           <h1 className="page-title">{aluno.nome}</h1>
+          {verificado && <div style={{ fontSize: 12, color: '#3fb950', marginTop: 4 }}>✔ Verificado · aceitou o termo de mensagens</div>}
           <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 4 }}>{aluno.telefone}</div>
         </div>
       </div>

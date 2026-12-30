@@ -51,6 +51,7 @@ function AlunosContent() {
   const [novoOpen, setNovoOpen] = useState(false)
   const [comAvulsa, setComAvulsa] = useState<Set<string>>(new Set())
   const [statusEfetivo, setStatusEfetivo] = useState<Record<string, string>>({})
+  const [verificados, setVerificados] = useState<Set<string>>(new Set())
 
   async function load() {
     setLoading(true)
@@ -59,6 +60,10 @@ function AlunosContent() {
 
     const { data: avulsasData } = await supabase.from('creditos_avulsos').select('aluno_id').in('status', ['disponivel', 'agendado'])
     setComAvulsa(new Set((avulsasData || []).map(a => a.aluno_id)))
+
+    // Selo "Verificado": aluno que aceitou o termo de autorização de mensagens (tabela termos_aceites).
+    const { data: aceitesData } = await supabase.from('termos_aceites').select('aluno_id')
+    setVerificados(new Set((aceitesData || []).map(a => a.aluno_id)))
 
     let query = supabase.from('alunos').select('*, planos(*)').order('nome')
     const { data } = await query
@@ -148,7 +153,7 @@ function AlunosContent() {
           {filtrados.map(a => (
             <Link key={a.id} href={`/admin/alunos/${a.id}`} className="card card-hover item-lista">
               <div>
-                <div className="item-titulo">{a.nome}</div>
+                <div className="item-titulo">{a.nome}{verificados.has(a.id) && <span title="Aceitou o termo de mensagens" style={{ color: '#3fb950', marginLeft: 6, fontSize: 13 }}>✔ Verificado</span>}</div>
                 <div className="item-sub">
                   {a.telefone || 'sem telefone'} {a.planos ? `· ${a.planos.nome}` : ''}
                   {statusEfetivo[a.id] === 'ativo' && a.dia_vencimento && (
