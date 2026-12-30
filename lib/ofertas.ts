@@ -59,3 +59,39 @@ export async function ofertasFitness(limite = 2): Promise<OfertaSimples[]> {
     return []
   }
 }
+
+// Palavras curtas e genéricas que não servem pra procurar nada no catálogo.
+const IGNORAR = new Set([
+  'para', 'pelo', 'pela', 'dele', 'dela', 'isso', 'esse', 'essa', 'aqui', 'tem', 'tenho', 'quero',
+  'vocês', 'voce', 'você', 'mais', 'muito', 'pode', 'posso', 'como', 'qual', 'quanto', 'onde',
+  'bom', 'boa', 'oi', 'ola', 'olá', 'obrigado', 'obrigada', 'estudio', 'estúdio', 'treino',
+  'aula', 'plano', 'mesmo', 'sobre', 'fazer', 'preciso', 'comprar', 'usar', 'tomar',
+])
+
+function palavrasDeBusca(texto: string): string[] {
+  return Array.from(
+    new Set(
+      String(texto || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(p => p.length >= 4 && !IGNORAR.has(p)),
+    ),
+  ).slice(0, 8)
+}
+
+/**
+ * Procura no catálogo de fitness por um item que o aluno citou (ex.: "tem creatina?").
+ * Só devolve oferta que ainda está valendo e cujo título bate com alguma palavra da pergunta.
+ * Não achou nada: devolve lista vazia -- e aí a Elen diz que não tem, em vez de inventar.
+ */
+export async function buscarOfertaFitness(pergunta: string, limite = 2): Promise<OfertaSimples[]> {
+  const palavras = palavrasDeBusca(pergunta)
+  if (!palavras.length) return []
+  const todas = await ofertasFitness(60)
+  if (!todas.length) return []
+  const semAcento = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  return todas.filter(o => palavras.some(p => semAcento(o.nome).includes(p))).slice(0, limite)
+}
